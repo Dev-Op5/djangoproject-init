@@ -216,6 +216,10 @@ run "chmod +x /tmp/manage"
 run "mv /tmp/manage \"$UTILS_DIR\"/manage"
 run "ln -rs \"$UTILS_DIR\"/manage .venv/bin/manage"
 
+run "curl -fsSL https://raw.githubusercontent.com/Dev-Op5/djangoproject-init/refs/heads/master/backup2gdrive -o /tmp/backup2gdrive"
+run "chmod +x /tmp/backup2gdrive"
+run "mv /tmp/backup2gdrive \"$UTILS_DIR\"/backup2gdrive"
+
 run "curl -fsSL https://raw.githubusercontent.com/Dev-Op5/pg-execute/master/pg-execute -o /tmp/pg-execute"
 run "chmod +x /tmp/pg-execute"
 run "mv /tmp/pg-execute \"$UTILS_DIR\"/pg-execute"
@@ -229,25 +233,79 @@ run "python -m pip freeze > requirements.txt"
 # Defaults file
 # Create backup/restore configuration file
 run "cat > 1nfra/backup/db.conf.example << EOL
+# PostgreSQL Connection (compatible with pg-execute)
 db_host = localhost
 db_port = 5432
 db_user = postgres
 db_pass = changeme
 db_name = yourdatabasename
+
+# Docker & Google Drive Backup Config (for backup2gdrive)
+db_container = yourposgresqlcontainername
+archive_pass = changeme
+gdrive_db = gdrive:path/of/db-backup/folder
+gdrive_uploads = gdrive:path/of/file-uploads/folder
 EOL"
 
-run "cat > 1nfra/backup/README.md << EOL
-This Backup/Restore (specific to PostgreSQL) operates using the CLI 'pg-execute'. Available on your 'utils' folder.
+if [[ "$DRY_RUN" == true ]]; then
+    echo "[dry-run] create 1nfra/backup/README.md"
+else
+    cat << 'EOL' > 1nfra/backup/README.md
+## A. Database Dump
+
+PostgreSQL Backup/Restore utility, operates using the CLI `pg-execute`. Available on your `utils` folder.
 
 Source: https://github.com/Dev-Op5/pg-execute/
 
 CLI usage test example:
-1. Run the command: 'pg-execute generate-config' to generate the db.conf file.
-2. Adjust the connection variables in the db.conf file based on your DB settings.
-3. In the 'backup' folder, test by running the command: 'pg-execute login'
+1. Run the command: `pg-execute generate-config` to generate the `db.conf` file.
+2. Adjust the connection variables in the `db.conf` file based on your DB settings.
+3. In the `backup` folder, test by running the command: `pg-execute login`
 
 If you can enter the psql console, then it works!
-EOL"
+
+## B. RClone Backup to Google Drive
+
+The `backup2gdrive` utility (available in `utils/backup2gdrive`) automates PostgreSQL database dumps (compressed into an encrypted `*.7z` archive) **and** incremental backups of binary files inside `/uploads` directly to Google Drive.
+
+### Prerequisites
+1. **Packages:** `rclone` and `p7zip-full` (`sudo apt install -y rclone p7zip-full`).
+2. **Google Drive Folders:** Create two target folders on your Google Drive (e.g., `Django/<project-name>/db` and `Django/<project-name>/uploads`).
+3. **Google Cloud OAuth Credentials:** Create your own Google Drive API `client_id` and `client_secret` (Desktop app) and set the OAuth Consent Screen status to **In Production** (so the token does not expire every 7 days). Refer to the official [rclone Google Drive guide](https://rclone.org/drive/).
+
+### One-Time Configuration
+
+1. **Authorize `rclone` on Headless Server:**
+   - Run `rclone config` on the Server -> create a new remote named `gdrive` -> select `drive` -> enter your `client_id` and `client_secret` -> choose scope `1` (`drive` full access) -> select `n` for auto-config.
+   - Copy the generated `rclone authorize "drive" "..."` command and run it on a local machine with a web browser.
+   - Log in, approve access, and paste the returned JSON token back into the Server terminal.
+   - Verify the remote connection:
+     ```bash
+     rclone lsd gdrive:Django/<project-name>
+     ```
+
+2. **Configure `db.conf`:**
+   - Copy `db.conf.example` to `db.conf` inside `1nfra/backup/` (ignored by Git).
+   - Fill in the database credentials, PostgreSQL container name (leave `db_container` blank if PostgreSQL runs natively on the host), `.7z` archive password (`archive_pass`), and target Google Drive paths (`gdrive_db` and `gdrive_uploads`).
+
+3. **Dry-Run & Manual Test:**
+   - From the project root, test the configuration without uploading:
+     ```bash
+     ./utils/backup2gdrive --dry-run
+     ```
+   - Run an actual backup test and check the logs (`1nfra/logs/backup2gdrive.log`):
+     ```bash
+     ./utils/backup2gdrive
+     ```
+
+4. **Automate via Cron:**
+   - Open your crontab (`crontab -e`) and schedule the daily backup (example below runs every day at `01:23:45` local server time):
+     ```cron
+     23 1 * * * sleep 45 && /path/to/your/project/utils/backup2gdrive
+     ```
+EOL
+fi
+
 
 # Create template for nginx reverse proxy
 if [[ "$DRY_RUN" == true ]]; then
@@ -524,7 +582,7 @@ EOL"
 # Git init
 run "git init"
 run "git add utils"
-run "git commit -m '[init] BASH utils: manage and pg-execute'"
+run "git commit -m '[init] BASH utils: manage,  backup2gdrive, and pg-execute'"
 run "git add -f 1nfra/nginx-example.local.conf"
 run "git commit -m '[init] example of nginx configuration'"
 run "git add requirements.txt"
@@ -547,7 +605,7 @@ if [[ "$DRY_RUN" == false ]]; then
     echo ""
     echo "  cd \"$TARGET_DIR\""
     echo "  source .venv/bin/activate"
-    echo "  cd workspaces"
+    echo "  cd src/workspaces"
     echo "  manage git remote add origin <your git repository address>"
     echo "  manage git push"
     echo ""
