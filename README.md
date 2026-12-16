@@ -74,6 +74,12 @@ manage toc
 
 > If you enjoy opinionated tooling that favors clarity over flexibility, this project might feel like home.
 
+
+### `pg-execute` and `backup2gdrive`
+
+The backup utilities for database and uploaded files. Read more in the generated `README.md` which you will find in the `1nfra/backup` folder.
+
+
 --
 
 **eRQee** (q@serverq.org)
