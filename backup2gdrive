@@ -1,0 +1,99 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# ===================================================================
+# backup2gdrive — PostgreSQL (.7z) & Uploads Backup to Google Drive
+# -------------------------------------------------------------------
+# Part of djangoproject-init artisan toolkit    (eRQee) q@serverq.org
+# ===================================================================
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PROJECT_DIR="$(realpath "$SCRIPT_DIR/..")"
+
+BACKUP_DIR="$PROJECT_DIR/1nfra/backup"
+UPLOADS_DIR="$PROJECT_DIR/uploads"
+CONFIG_FILE="$BACKUP_DIR/db.conf"
+LOG_FILE="$PROJECT_DIR/1nfra/logs/backup2gdrive.log"
+
+DRY_RUN=false
+if [[ "${1:-}" == "--dry-run" ]]; then
+    DRY_RUN=true
+fi
+
+die() {
+    echo "❌ ERROR: $*" >&2
+    exit 1
+}
+
+# Cek file konfigurasi
+[[ -f "$CONFIG_FILE" ]] || die "Config file not found: $CONFIG_FILE"
+
+# Load key = value dari db.conf (persis seperti pg-execute)
+while IFS='=' read -r k v; do
+    [[ "$k" =~ ^[[:space:]]*# ]] && continue
+    [[ -z "$k" ]] && continue
+    k="$(echo "$k" | xargs)"
+    v="$(echo "$v" | xargs)"
+    export "$k"="$v"
+done < "$CONFIG_FILE"
+
+# Validasi variabel wajib
+: "${db_user:?db_user is not set in db.conf}"
+: "${db_name:?db_name is not set in db.conf}"
+: "${archive_pass:?archive_pass is not set in db.conf}"
+: "${gdrive_db:?gdrive_db is not set in db.conf}"
+: "${gdrive_uploads:?gdrive_uploads is not set in db.conf}"
+
+db_host="${db_host:-127.0.0.1}"
+db_port="${db_port:-5432}"
+db_container="${db_container:-}"
+
+mkdir -p "$BACKUP_DIR" "$(dirname "$LOG_FILE")"
+
+TS="$(date '+%Y%m%d.%H%M%S')"
+TMP_SQL="$BACKUP_DIR/${db_name}-${TS}.sql"
+ARCHIVE_FILE="$BACKUP_DIR/${db_name}-${TS}.7z"
+
+log() {
+    echo "[$(date '+%Y-%m-%d %H:%M:%S')] $*" | tee -a "$LOG_FILE"
+}
+
+if [[ "$DRY_RUN" == true ]]; then
+    echo "==> [DRY-RUN] Backup Configuration:"
+    echo "    PROJECT_DIR    : $PROJECT_DIR"
+    echo "    DB_CONTAINER   : ${db_container:-<host-local>}"
+    echo "    DB_NAME        : $db_name (user: $db_user)"
+    echo "    GDRIVE_DB      : $gdrive_db"
+    echo "    GDRIVE_UPLOADS : $gdrive_uploads"
+    rclone copy "$UPLOADS_DIR" "$gdrive_uploads" --dry-run
+    exit 0
+fi
+
+log "=================================================="
+log "Starting backup for '$db_name'..."
+
+# 1. Dump PostgreSQL (via Docker exec jika db_container diisi, atau pg_dump lokal)
+if [[ -n "$db_container" ]]; then
+    docker exec "$db_container" pg_dump -U "$db_user" \
+        --clean --if-exists --no-owner --no-privileges \
+        "$db_name" > "$TMP_SQL"
+else
+    PGPASSWORD="${db_pass:-}" pg_dump -h "$db_host" -p "$db_port" -U "$db_user" \
+        --clean --if-exists --no-owner --no-privileges \
+        "$db_name" > "$TMP_SQL"
+fi
+
+# 2. Kompres & enkripsi arsip .7z (-mx5 hemat RAM, -mhe=on enkripsi nama file)
+7z a -mx5 -p"$archive_pass" -mhe=on "$ARCHIVE_FILE" "$TMP_SQL" >> "$LOG_FILE"
+rm -f "$TMP_SQL"
+
+# 3. Upload arsip DB ke Google Drive & hapus file lokal
+rclone copy "$ARCHIVE_FILE" "$gdrive_db" --log-file="$LOG_FILE"
+rm -f "$ARCHIVE_FILE"
+log "Database archive uploaded to $gdrive_db"
+
+# 4. Sinkronisasi inkremental folder uploads/
+rclone copy "$UPLOADS_DIR" "$gdrive_uploads" --transfers 2 --log-file="$LOG_FILE"
+log "Uploads folder synced to $gdrive_uploads"
+
+log "Backup completed successfully."
