@@ -1,4 +1,4 @@
-## djangoproject-init & manage
+## djangoproject-init
 
 An opinionated Django project initializer and command gateway.
 
@@ -11,6 +11,8 @@ Built for developers who prefer:
 
 - `djangoproject-init` sets up a Django project with a fixed, infrastructure-aware layout.
 - `manage` acts as a command gateway — wrapping Django, pip, and git with consistent execution rules and audit logging.
+- `backup2gdrive` as the magic utility to copy your database dumps & file uploads to Google Drive using rclone.
+- `pg-execute` is the classic wrapper of `pg_dump` with some extensive functions.
 
 ### TLDR; What this is not
 
@@ -72,13 +74,11 @@ To see commands provided, just run:
 manage toc
 ```
 
-> If you enjoy opinionated tooling that favors clarity over flexibility, this project might feel like home.
-
-
 ### `pg-execute` and `backup2gdrive`
 
 The backup utilities for database and uploaded files. Read more in the generated `README.md` which you will find in the `1nfra/backup` folder.
 
+> If you enjoy opinionated tooling that favors clarity over flexibility, this project might feel like home.
 
 --
 
