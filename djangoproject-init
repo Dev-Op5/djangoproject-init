@@ -646,6 +646,7 @@ run "cat > pyrightconfig.json << 'EOL'
   \"reportGeneralTypeIssues\": \"warning\",
   \"reportAttributeAccessIssue\": \"warning\",
   \"reportArgumentType\": \"warning\",
+  \"reportAssignmentType\": \"warning\",
   \"reportIncompatibleVariableOverride\": false,
   \"reportUnannotatedClassAttribute\": false,
   \"reportUnknownMemberType\": false,
