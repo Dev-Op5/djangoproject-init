@@ -638,26 +638,35 @@ extend-ignore = E203, W503
 exclude = .git,__pycache__,.env,.venv
 EOL"
 
-run "cat > src/pyrightconfig.json << 'EOL'
+run "cat > pyrightconfig.json << 'EOL'
 {
   \"pythonVersion\": \"3.14\",
   \"pythonPlatform\": \"Linux\",
   \"typeCheckingMode\": \"standard\",
   \"reportGeneralTypeIssues\": \"warning\",
   \"reportAttributeAccessIssue\": \"warning\",
+  \"reportArgumentType\": \"warning\",
   \"reportIncompatibleVariableOverride\": false,
+  \"reportUnannotatedClassAttribute\": false,
   \"reportUnknownMemberType\": false,
   \"reportUnknownVariableType\": false,
   \"useLibraryCodeForTypes\": true,
   \"venvPath\": \".\",
-  \"venv\": \"../.venv\",
+  \"venv\": \".venv\",
+  \"include\": [
+    \"src\"
+  ],
+  \"ignore\": [
+    \"**/migrations\",
+    \"**/migrations/**\"
+  ],
   \"exclude\": [
     \"**/migrations\",
     \"**/__pycache__\",
-    \"backup\",
-    \"logs\",
-    \"server.conf\",
-    \"spec\",
+    \".venv\",
+    \"1nfra\",
+    \"concepts\",
+    \"theming\",
     \"uploads\",
     \"utils\"
   ]
