@@ -383,6 +383,7 @@ Thumbs.db
 *.sublime-project
 .sublime-workspace
 .zed/
+pyrightconfig.json
 EOL"
 
 # Django project
@@ -530,7 +531,6 @@ db.sqlite3
 htmlcov/
 .pytest_cache/
 pyproject.toml
-pyrightconfig.json
 EOL"
 
 # default .env.example
